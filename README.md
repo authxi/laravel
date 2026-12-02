@@ -1,14 +1,23 @@
+<p>
+  <a href="https://authxi.com">
+    <picture>
+      <source media="(prefers-color-scheme: dark)" srcset="https://authxi.com/brand/Logo-Horizontal/authxi-logo-horizontal-colour-on-dark.svg" />
+      <img src="https://authxi.com/brand/Logo-Horizontal/authxi-logo-horizontal-colour-on-light.svg" alt="authxi" width="160" />
+    </picture>
+  </a>
+</p>
+
 # authxi/laravel
 
 Sign people in to a Laravel app through [authxi](https://authxi.com). The package gives you:
 
-- An `authxi` Socialite driver: OpenID Connect code flow with PKCE S256, `state` and `nonce`, and an RS256 ID token
-  verified against the workspace's JWKS.
 - Optional routes (`/auth/login`, `/auth/callback`, `/auth/logout`) that sign the user in to your guard, so you don't
   write a callback controller.
+- `Authxi::provider()` for your own controllers: OpenID Connect code flow with PKCE S256, `state` and `nonce`, and an
+  RS256 ID token verified against the workspace's JWKS.
 - Step-up two-step verification: `Authxi::stepUp()`, `Authxi::verifiedWithin()` and the `authxi.verified` middleware.
 
-Laravel 11, 12 and 13, PHP 8.2 or newer.
+Laravel 11, 12 and 13, PHP 8.2 or newer. No other sign-in package is needed.
 
 ## Install
 
@@ -35,8 +44,7 @@ AUTHXI_REDIRECT_URI=https://app.example.com/auth/callback
 AUTHXI_POST_LOGOUT_REDIRECT_URI=https://app.example.com/
 ```
 
-That is enough. If you keep OAuth settings in `config/services.php` like other Socialite drivers, values there take
-precedence:
+That is enough. If you keep OAuth settings in `config/services.php`, values there take precedence:
 
 ```php
 'authxi' => [
@@ -84,7 +92,7 @@ A guest who opens `/billing?tab=due` goes to authxi, signs in with Google and la
 | `GET` or `POST /auth/logout` | `authxi.logout` | Signs out of the guard, invalidates the session and ends the authxi session (with `id_token_hint`). Prefer `POST` with `@csrf`. |
 
 Change the prefix or middleware in `config/authxi.php` (`routes`), or turn the routes off with `AUTHXI_ROUTES=false`
-and use the Socialite driver in your own controller.
+and use `Authxi::provider()` in your own controller.
 
 After sign-in the ID token and its claims are in the session: `Authxi::claims()`, `Authxi::idToken()`.
 
@@ -145,8 +153,8 @@ with `user_conflict`. The model is the guard's provider model (`authxi.user_mode
 To decide yourself, register a resolver, for example in `AppServiceProvider::boot()`:
 
 ```php
+use Authxi\Laravel\AuthxiUser;
 use Authxi\Laravel\Facades\Authxi;
-use Authxi\Laravel\Socialite\AuthxiUser;
 
 Authxi::resolveUsersUsing(function (AuthxiUser $authxi) {
     if ($authxi->hostedDomain() !== 'acme.com') {
@@ -163,10 +171,10 @@ Authxi::resolveUsersUsing(function (AuthxiUser $authxi) {
 
 Or set `authxi.user_resolver` to an invokable class.
 
-`AuthxiUser` is a Socialite user: `getId()` (the `sub`), `getEmail()`, `getName()`, `getAvatar()` (the `picture`),
-`getRaw()` (every claim), `token`. It adds `getIdToken()`, `claims()`, `claim($name)`, `emailVerified()`,
-`hostedDomain()` (`hd`), `amr()`, `acr()`, `mfaTime()`, `verifiedWithin($seconds)`, `authTime()`, `sessionId()`
-(`sid`) and `appMetadata()`.
+`Authxi\Laravel\AuthxiUser` has `getId()` (the `sub`), `getEmail()`, `getName()`, `getAvatar()` (the `picture`),
+`getRaw()` (every claim) and the public properties `id`, `name`, `email`, `avatar`, `token`, `expiresIn` and
+`approvedScopes`. It adds `getIdToken()`, `claims()`, `claim($name)`, `emailVerified()`, `hostedDomain()` (`hd`),
+`amr()`, `acr()`, `mfaTime()`, `verifiedWithin($seconds)`, `authTime()`, `sessionId()` (`sid`) and `appMetadata()`.
 
 ## Errors
 
@@ -183,20 +191,20 @@ A failed sign-in is an `Authxi\Laravel\AuthxiException`:
 The built-in callback redirects to `authxi.error_redirect` (a path or route name, default `/`) with
 `session('authxi_error')` (the message to show) and `session('authxi_error_code')`.
 
-## Your own controller (Socialite)
+## Your own controller
 
 ```php
-use Laravel\Socialite\Facades\Socialite;
+use Authxi\Laravel\AuthxiException;
 use Authxi\Laravel\Facades\Authxi;
 
 public function redirect() {
-    return Socialite::driver('authxi')->redirect();
+    return Authxi::provider()->redirect();
     // or ->stepUp('Change payout account', maxAge: 300)->redirect(), ->prompt('select_account'), ->loginHint($email)
 }
 
 public function callback() {
     try {
-        $authxi = Socialite::driver('authxi')->user();
+        $authxi = Authxi::provider()->user();
     } catch (AuthxiException $e) {
         return redirect('/')->with('error', $e->userMessage());
     }
@@ -207,7 +215,10 @@ public function callback() {
 }
 ```
 
-The driver keeps its transaction (state, nonce, PKCE verifier) in the session, so it has no `stateless()` mode.
+`Authxi::provider()` returns an `Authxi\Laravel\AuthxiProvider` set up from the config. Besides `redirect()` and
+`user()` it has `with([...])` for extra `/authorize` parameters (`state`, `nonce` and the PKCE challenge can't be
+replaced), `scopes([...])`, `setScopes([...])`, `redirectUrl($url)` and `userFromToken($accessToken)` (reads
+`/userinfo`). It keeps its transaction (state, nonce, PKCE verifier) in the session, so it has no `stateless()` mode.
 `Authxi::logoutUrl()` returns the authxi logout URL with `id_token_hint`; read it before invalidating the session.
 
 To check an ID token a single-page app sent to your API: `Authxi::verifyIdToken($token)` returns the claims or
@@ -242,6 +253,27 @@ redirect). This package's own suite does that in `tests/Support/FakeAuthxi.php`,
 
 Call `Http::preventStrayRequests()` so no test reaches a real issuer. Discovery and keys are cached in the default
 cache store; use the `array` store in tests, or point `authxi.cache_store` at one.
+
+## Upgrading from 0.1
+
+0.2 no longer depends on `laravel/socialite`. The two classes moved out of the `Socialite` namespace, and there is no
+`authxi` Socialite driver any more:
+
+| 0.1 | 0.2 |
+| --- | --- |
+| `Authxi\Laravel\Socialite\AuthxiUser` | `Authxi\Laravel\AuthxiUser` |
+| `Authxi\Laravel\Socialite\AuthxiProvider` | `Authxi\Laravel\AuthxiProvider` |
+| `Socialite::driver('authxi')` | `Authxi::provider()` (`Authxi\Laravel\Facades\Authxi`) |
+
+1. `composer require authxi/laravel:^0.2`
+2. Replace the names above in your code and tests. The methods are the same: `redirect()`, `user()`, `stepUp()`,
+   `prompt()`, `loginHint()`, `with()`, and on the user `getId()`, `getEmail()`, `getName()`, `getAvatar()`,
+   `getRaw()`, `setRaw()`, `map()`, `getIdToken()` and the authxi claims.
+3. If your composer.json requires `laravel/socialite` only for authxi, `composer remove laravel/socialite`.
+
+The routes, the `Authxi` facade, the `authxi.verified` middleware, the config and the session keys are unchanged.
+The user no longer implements Socialite's `User` contract or `ArrayAccess`: read claims with `claim('hd')` or
+`getRaw()['hd']` instead of `$user['hd']`.
 
 ## Development
 

@@ -3,7 +3,7 @@
 namespace Authxi\Laravel\Tests\Feature;
 
 use Authxi\Laravel\Facades\Authxi;
-use Authxi\Laravel\Socialite\AuthxiUser;
+use Authxi\Laravel\AuthxiUser;
 use Authxi\Laravel\Tests\Support\User;
 use Authxi\Laravel\Tests\TestCase;
 

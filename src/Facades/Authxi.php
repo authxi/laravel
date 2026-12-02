@@ -13,10 +13,10 @@ use Illuminate\Support\Facades\Facade;
  * @method static string logoutUrl(?string $state = null, ?string $idToken = null)
  * @method static array verifyIdToken(string $token, ?string $nonce = null, ?int $maxAge = null)
  * @method static void resolveUsersUsing(callable $resolver)
- * @method static \Illuminate\Contracts\Auth\Authenticatable resolveUser(\Authxi\Laravel\Socialite\AuthxiUser $user)
- * @method static void storeSession(\Authxi\Laravel\Socialite\AuthxiUser $user)
+ * @method static \Illuminate\Contracts\Auth\Authenticatable resolveUser(\Authxi\Laravel\AuthxiUser $user)
+ * @method static void storeSession(\Authxi\Laravel\AuthxiUser $user)
  * @method static void forgetSession()
- * @method static \Authxi\Laravel\Socialite\AuthxiProvider provider()
+ * @method static \Authxi\Laravel\AuthxiProvider provider()
  * @method static \Authxi\Laravel\Oidc\Discovery discovery()
  * @method static string|null safeReturnTo(mixed $value)
  *

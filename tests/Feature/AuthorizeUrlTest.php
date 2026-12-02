@@ -4,7 +4,7 @@ namespace Authxi\Laravel\Tests\Feature;
 
 use Authxi\Laravel\AuthxiException;
 use Authxi\Laravel\Facades\Authxi;
-use Authxi\Laravel\Socialite\AuthxiProvider;
+use Authxi\Laravel\AuthxiProvider;
 use Authxi\Laravel\Tests\Support\FakeAuthxi;
 use Authxi\Laravel\Tests\TestCase;
 

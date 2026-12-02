@@ -2,7 +2,6 @@
 
 namespace Authxi\Laravel;
 
-use Authxi\Laravel\Socialite\AuthxiUser;
 use Illuminate\Contracts\Config\Repository as Config;
 use Illuminate\Database\Eloquent\Model;
 use Illuminate\Support\Facades\Hash;

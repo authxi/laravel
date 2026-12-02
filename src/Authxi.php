@@ -4,8 +4,6 @@ namespace Authxi\Laravel;
 
 use Authxi\Laravel\Oidc\Discovery;
 use Authxi\Laravel\Oidc\IdTokenVerifier;
-use Authxi\Laravel\Socialite\AuthxiProvider;
-use Authxi\Laravel\Socialite\AuthxiUser;
 use Closure;
 use Illuminate\Contracts\Auth\Authenticatable;
 use Illuminate\Contracts\Foundation\Application;
@@ -69,7 +67,7 @@ class Authxi
         return new IdTokenVerifier($this->discovery(), $this->clientConfig()['client_id'], (int) $this->config('authxi.leeway', 60));
     }
 
-    /** A Socialite provider for the current request. `Socialite::driver('authxi')` returns the same thing. */
+    /** A provider set up from the config, for your own login and callback controller. */
     public function provider(): AuthxiProvider
     {
         $app = $this->app;

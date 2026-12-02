@@ -4,7 +4,6 @@ namespace Authxi\Laravel;
 
 use Authxi\Laravel\Http\Middleware\EnsureRecentlyVerified;
 use Illuminate\Support\ServiceProvider;
-use Laravel\Socialite\Contracts\Factory as SocialiteFactory;
 
 class AuthxiServiceProvider extends ServiceProvider
 {
@@ -17,12 +16,6 @@ class AuthxiServiceProvider extends ServiceProvider
 
     public function boot(): void
     {
-        $this->callAfterResolving(SocialiteFactory::class, function ($socialite, $app) {
-            if (method_exists($socialite, 'extend')) {
-                $socialite->extend('authxi', fn () => $app->make(Authxi::class)->provider());
-            }
-        });
-
         $this->app['router']->aliasMiddleware('authxi.verified', EnsureRecentlyVerified::class);
 
         if ($this->app['config']->get('authxi.routes.enabled', true)) {

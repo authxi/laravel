@@ -1,38 +1,33 @@
 <?php
 
-namespace Authxi\Laravel\Socialite;
+namespace Authxi\Laravel;
 
-use Authxi\Laravel\AuthxiException;
 use Authxi\Laravel\Oidc\Discovery;
 use Authxi\Laravel\Oidc\IdTokenVerifier;
+use Closure;
 use Illuminate\Http\Client\ConnectionException;
 use Illuminate\Http\Client\Factory as Http;
 use Illuminate\Http\RedirectResponse;
 use Illuminate\Http\Request;
 use Illuminate\Support\Str;
-use Laravel\Socialite\Two\AbstractProvider;
-use Laravel\Socialite\Two\ProviderInterface;
-use Closure;
 use LogicException;
 
 /**
- * Socialite driver for authxi: OpenID Connect authorization code flow with PKCE S256, state and nonce,
- * and a verified RS256 ID token.
+ * Sign-in through authxi: OpenID Connect authorization code flow with PKCE S256, state and nonce, and a verified
+ * RS256 ID token. `Authxi::provider()` returns one set up from the config.
  */
-class AuthxiProvider extends AbstractProvider implements ProviderInterface
+class AuthxiProvider
 {
     /** Session key of the sign-in transaction: state, nonce, PKCE verifier and step-up options. */
     public const SESSION_KEY = 'authxi_tx';
 
     private const TX_TTL = 600;
 
-    protected $scopes = ['openid', 'email', 'profile'];
+    /** @var list<string> */
+    protected array $scopes = ['openid', 'email', 'profile'];
 
-    protected $scopeSeparator = ' ';
-
-    protected $usesPKCE = true;
-
-    protected $encodingType = PHP_QUERY_RFC3986;
+    /** @var array<string, string> Extra /authorize parameters. */
+    protected array $parameters = [];
 
     protected Discovery $discovery;
 
@@ -46,6 +41,8 @@ class AuthxiProvider extends AbstractProvider implements ProviderInterface
 
     protected int $timeout = 10;
 
+    protected ?AuthxiUser $user = null;
+
     /** @var array{state: string, nonce: string, verifier: string, step_up: bool, max_age: int|null, created_at: int}|null */
     private ?array $tx = null;
 
@@ -57,6 +54,13 @@ class AuthxiProvider extends AbstractProvider implements ProviderInterface
     private ?Closure $requestResolver = null;
 
     private ?Request $userRequest = null;
+
+    public function __construct(
+        protected Request $request,
+        protected string $clientId,
+        protected ?string $clientSecret,
+        protected string $redirectUrl,
+    ) {}
 
     /** @param array{token_auth_method?: string, leeway?: int, timeout?: int} $options */
     public function useAuthxi(Discovery $discovery, IdTokenVerifier $verifier, Http $http, array $options = []): static
@@ -72,8 +76,8 @@ class AuthxiProvider extends AbstractProvider implements ProviderInterface
     }
 
     /**
-     * Reads the current request from the container on each call. Socialite keeps one driver instance, so without
-     * this a long-lived worker (Octane, or a test making several requests) would keep reading the first request.
+     * Reads the current request from the container on each call, so a provider kept across requests (Octane, or a
+     * test making several requests) doesn't keep reading the first one.
      */
     public function resolveRequestUsing(?Closure $resolver): static
     {
@@ -82,11 +86,12 @@ class AuthxiProvider extends AbstractProvider implements ProviderInterface
         return $this;
     }
 
-    public function setRequest(Request $request)
+    public function setRequest(Request $request): static
     {
         $this->requestResolver = null;
+        $this->request = $request;
 
-        return parent::setRequest($request);
+        return $this;
     }
 
     protected function request(): Request
@@ -133,19 +138,62 @@ class AuthxiProvider extends AbstractProvider implements ProviderInterface
         return $this;
     }
 
-    public function with(array $parameters)
+    /**
+     * Adds parameters to the /authorize URL. `state`, `nonce` and the PKCE challenge can't be replaced.
+     *
+     * @param  array<string, string>  $parameters
+     */
+    public function with(array $parameters): static
     {
         $this->parameters = array_merge($this->parameters, $parameters);
 
         return $this;
     }
 
-    public function stateless()
+    /**
+     * Adds scopes to the ones requested.
+     *
+     * @param  list<string>|string  $scopes
+     */
+    public function scopes(array|string $scopes): static
     {
-        throw new LogicException('The authxi driver keeps state, nonce and the PKCE verifier in the session, so it has no stateless mode.');
+        $this->scopes = array_values(array_unique(array_merge($this->scopes, (array) $scopes)));
+
+        return $this;
     }
 
-    public function redirect()
+    /**
+     * Replaces the requested scopes.
+     *
+     * @param  list<string>|string  $scopes
+     */
+    public function setScopes(array|string $scopes): static
+    {
+        $this->scopes = array_values(array_unique((array) $scopes));
+
+        return $this;
+    }
+
+    /** @return list<string> */
+    public function getScopes(): array
+    {
+        return $this->scopes;
+    }
+
+    public function redirectUrl(string $url): static
+    {
+        $this->redirectUrl = $url;
+
+        return $this;
+    }
+
+    public function stateless(): never
+    {
+        throw new LogicException('authxi keeps state, nonce and the PKCE verifier in the session, so it has no stateless mode.');
+    }
+
+    /** Starts a sign-in: keeps a new transaction in the session and redirects to authxi's /authorize. */
+    public function redirect(): RedirectResponse
     {
         $this->tx = [
             'state' => Str::random(40),
@@ -160,24 +208,21 @@ class AuthxiProvider extends AbstractProvider implements ProviderInterface
         return new RedirectResponse($this->getAuthUrl($this->tx['state']));
     }
 
-    protected function getAuthUrl($state)
+    protected function getAuthUrl(string $state): string
     {
-        return $this->buildAuthUrlFromBase($this->discovery->endpoint('authorization_endpoint'), $state);
-    }
-
-    protected function buildAuthUrlFromBase($url, $state)
-    {
+        $url = $this->discovery->endpoint('authorization_endpoint');
         $separator = str_contains($url, '?') ? '&' : '?';
 
-        return $url.$separator.http_build_query($this->getCodeFields($state), '', '&', $this->encodingType);
+        return $url.$separator.http_build_query($this->getCodeFields($state), '', '&', PHP_QUERY_RFC3986);
     }
 
-    protected function getCodeFields($state = null)
+    /** @return array<string, mixed> */
+    protected function getCodeFields(string $state): array
     {
         $fields = array_merge([
             'client_id' => $this->clientId,
             'redirect_uri' => $this->redirectUrl,
-            'scope' => $this->formatScopes($this->getScopes(), $this->scopeSeparator),
+            'scope' => implode(' ', $this->getScopes()),
             'response_type' => 'code',
         ], $this->parameters);
 
@@ -190,7 +235,7 @@ class AuthxiProvider extends AbstractProvider implements ProviderInterface
         return $fields;
     }
 
-    protected function getTokenUrl()
+    protected function getTokenUrl(): string
     {
         return $this->discovery->endpoint('token_endpoint');
     }
@@ -198,10 +243,8 @@ class AuthxiProvider extends AbstractProvider implements ProviderInterface
     /**
      * Completes sign-in on the callback: checks state, the `iss` parameter and any `error`, exchanges the code
      * and verifies the ID token. Throws an `AuthxiException`.
-     *
-     * @return AuthxiUser
      */
-    public function user()
+    public function user(): AuthxiUser
     {
         $request = $this->request();
         if ($this->user && $this->userRequest === $request) {
@@ -239,26 +282,40 @@ class AuthxiProvider extends AbstractProvider implements ProviderInterface
             $this->checkStepUp($claims, $tx);
         }
 
-        $user = $this->mapUserToObject($claims)->setIdToken($response['id_token']);
         $scope = $response['scope'] ?? null;
+        $user = $this->mapUserToObject($claims)
+            ->setIdToken($response['id_token'])
+            ->setToken(is_string($response['access_token'] ?? null) ? $response['access_token'] : null)
+            ->setRefreshToken(is_string($response['refresh_token'] ?? null) ? $response['refresh_token'] : null)
+            ->setExpiresIn($response['expires_in'] ?? null)
+            ->setApprovedScopes(is_string($scope) && $scope !== '' ? explode(' ', $scope) : []);
 
         $this->userRequest = $request;
 
-        return $this->user = $user->setToken($response['access_token'] ?? null)
-            ->setRefreshToken($response['refresh_token'] ?? null)
-            ->setExpiresIn($response['expires_in'] ?? null)
-            ->setApprovedScopes(is_string($scope) && $scope !== '' ? explode(' ', $scope) : []);
+        return $this->user = $user;
     }
 
-    public function getAccessTokenResponse($code)
+    /**
+     * Exchanges a code for tokens with the PKCE verifier of the transaction in the session. `user()` does this and
+     * verifies the ID token; this returns the token response unchecked.
+     *
+     * @return array<string, mixed>
+     */
+    public function getAccessTokenResponse(string $code): array
     {
         $tx = $this->request()->session()->get(self::SESSION_KEY);
 
         return $this->exchangeCode($code, is_array($tx) ? ($tx['verifier'] ?? null) : null);
     }
 
-    /** Reads /userinfo with an access token. Used by `userFromToken()`. */
-    protected function getUserByToken($token)
+    /** The user /userinfo describes for an access token. Not an ID token: `getIdToken()` is null. */
+    public function userFromToken(string $token): AuthxiUser
+    {
+        return $this->mapUserToObject($this->getUserByToken($token))->setToken($token);
+    }
+
+    /** @return array<string, mixed> */
+    protected function getUserByToken(string $token): array
     {
         try {
             $response = $this->http->acceptJson()->timeout($this->timeout)->withToken($token)
@@ -274,8 +331,8 @@ class AuthxiProvider extends AbstractProvider implements ProviderInterface
         return $body;
     }
 
-    /** @return AuthxiUser */
-    protected function mapUserToObject(array $user)
+    /** @param array<string, mixed> $user */
+    protected function mapUserToObject(array $user): AuthxiUser
     {
         return (new AuthxiUser)->setRaw($user)->map([
             'id' => $user['sub'],

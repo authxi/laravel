@@ -1,9 +1,9 @@
 {
     "name": "authxi/laravel",
-    "description": "Sign in to Laravel apps through authxi (OpenID Connect): a Socialite driver, login routes, step-up two-step verification and middleware.",
+    "description": "Sign in to Laravel apps through authxi (OpenID Connect): login routes, a provider for your own controllers, step-up two-step verification and middleware.",
     "type": "library",
     "license": "MIT",
-    "keywords": ["laravel", "authxi", "socialite", "oidc", "openid-connect", "sso", "2fa"],
+    "keywords": ["laravel", "authxi", "oidc", "openid-connect", "sso", "2fa"],
     "homepage": "https://authxi.com",
     "support": {
         "issues": "https://github.com/authxi/laravel/issues",
@@ -17,11 +17,12 @@
         "illuminate/auth": "^11.0|^12.0|^13.0",
         "illuminate/cache": "^11.0|^12.0|^13.0",
         "illuminate/contracts": "^11.0|^12.0|^13.0",
+        "illuminate/database": "^11.0|^12.0|^13.0",
+        "illuminate/hashing": "^11.0|^12.0|^13.0",
         "illuminate/http": "^11.0|^12.0|^13.0",
         "illuminate/routing": "^11.0|^12.0|^13.0",
         "illuminate/session": "^11.0|^12.0|^13.0",
-        "illuminate/support": "^11.0|^12.0|^13.0",
-        "laravel/socialite": "^5.15"
+        "illuminate/support": "^11.0|^12.0|^13.0"
     },
     "require-dev": {
         "orchestra/testbench": "^9.0|^10.0|^11.0",
