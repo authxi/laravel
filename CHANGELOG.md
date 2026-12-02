@@ -1,6 +1,6 @@
 # Changelog
 
-## 0.1.0 (unreleased)
+## 0.1.0 (2026-12-02)
 
 - `authxi` Socialite driver: OpenID Connect code flow with PKCE S256, `state` and `nonce`, cached discovery, RS256 ID
   token verification against the JWKS (refreshed on an unknown `kid`), and the RFC 9207 `iss` check on the callback.
